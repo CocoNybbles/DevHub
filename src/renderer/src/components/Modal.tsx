@@ -6,9 +6,18 @@ interface Props {
   children: React.ReactNode
   footer?: React.ReactNode
   width?: number
+  /** Extra class on the dialog box (e.g. for a custom body layout) */
+  className?: string
 }
 
-function Modal({ title, onClose, children, footer, width = 520 }: Props): React.JSX.Element {
+function Modal({
+  title,
+  onClose,
+  children,
+  footer,
+  width = 520,
+  className
+}: Props): React.JSX.Element {
   useEffect(() => {
     if (!onClose) return
     const key = (e: KeyboardEvent): void => {
@@ -20,7 +29,12 @@ function Modal({ title, onClose, children, footer, width = 520 }: Props): React.
 
   return (
     <div className="modal-backdrop">
-      <div className="modal" style={{ width }} role="dialog" aria-label={title}>
+      <div
+        className={className ? `modal ${className}` : 'modal'}
+        style={{ width }}
+        role="dialog"
+        aria-label={title}
+      >
         <header className="modal-header">
           <h2>{title}</h2>
         </header>

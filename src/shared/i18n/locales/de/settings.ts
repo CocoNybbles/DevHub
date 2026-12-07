@@ -2,6 +2,22 @@ import type en from '../en/settings'
 
 /** German texts: namespace `settings` */
 const de: typeof en = {
+  // Pages (navigation on the left)
+  page_general: 'Allgemein',
+  page_agents: 'Agents',
+  page_library: 'Bibliothek',
+  page_notifications: 'Eingang & Hinweise',
+  page_voice: 'Spracheingabe',
+  page_hotkeys: 'Tastenkürzel',
+  page_usage: 'Verbrauch & Kosten',
+  page_remote: 'Fernzugriff',
+
+  // Empty lists
+  emptyTemplates: 'Noch keine vordefinierten Agents.',
+  emptyTeams: 'Noch keine Teams.',
+  emptyPrompts: 'Noch keine Prompts.',
+  emptyEngines: 'Noch keine weiteren Engines.',
+
   // Interface language
   languageTitle: 'Sprache',
   languageLabel: 'Sprache der Oberfläche',
@@ -49,7 +65,6 @@ const de: typeof en = {
     'Andere Coding-Agents als Claude Code (z. B. Codex CLI, Gemini CLI) als Terminal-Programm. Start über ▶ am Projekt. Ohne Claude-Hooks nur mit vereinfachtem Status.',
 
   // Inbox and notifications
-  inboxTitle: 'Eingang und Benachrichtigungen',
   notifyOnWaiting: 'Windows-Benachrichtigung, wenn ein Agent wartet und DevHub im Hintergrund ist',
   permissionInbox: 'Freigaben im Eingang entscheiden (statt im Terminal des Agents)',
   permissionInboxHelp:
@@ -60,7 +75,8 @@ const de: typeof en = {
     'Claude (Haiku) fasst die Antwort in ein bis zwei Sätzen zusammen; vorgelesen wird mit der Windows-Sprachausgabe.',
 
   // Usage
-  usageTitle: 'Verbrauch',
+  contextTitle: 'Kontext',
+  pricesTitle: 'Preise',
   contextWarnLabel: 'Kontext-Warnung ab (Tokens)',
   contextWarnHelp: 'Hinweis im Eingang, sobald die Unterhaltung eines Agents so groß ist. 0 = aus.',
   priceInputLabel: 'Preis Eingabe (USD je Million Tokens)',
@@ -70,11 +86,11 @@ const de: typeof en = {
     'Cache-Lesen wird mit 10 %, Cache-Schreiben mit 125 % des Eingabepreises gerechnet.',
 
   // Remote access
-  remoteTitle: 'Fernzugriff',
   remoteEnable: 'Fernzugriff im lokalen Netz einschalten (z. B. fürs Handy)',
   remoteHelp:
     'Zeigt die Agents mit Status und letzter Antwort, nimmt Anweisungen an und entscheidet Freigaben aus dem Eingang. Die Verbindung ist unverschlüsselt (HTTP) und nur durch den geheimen Teil der Adresse geschützt – nur in einem vertrauenswürdigen Netz bzw. über ein VPN nutzen. Windows fragt beim ersten Einschalten ggf. nach der Firewall-Freigabe.',
   remotePort: 'Port',
+  remoteAddresses: 'Adressen fürs Handy',
   remoteNoAddress: 'Keine Netzwerkadresse gefunden.',
   remoteCopy: 'kopieren',
   remoteNewAddressTooltip:
@@ -125,7 +141,6 @@ const de: typeof en = {
     'Noch keine Sprache gemerkt – wird bei der nächsten Aufnahme erkannt. Englisch wird nie gemerkt (whisper würde sonst andere Sprachen ins Englische übersetzen).',
 
   // Hotkeys
-  hotkeysTitle: 'Tastenkürzel',
   hotkeyAgentVoice: 'Sprach-Anweisung an den aktiven Agent (in der App)',
   hotkeyGlobalVoice: 'Sprachbefehl systemweit: Agent per Name ansprechen oder neuen Agent starten',
   hotkeyEditor:
