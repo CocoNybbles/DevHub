@@ -29,6 +29,26 @@ function languageName(code: string): string {
   }
 }
 
+/** Pages of the settings dialog (order = navigation) */
+const PAGES = [
+  { id: 'general', icon: '⚙️' },
+  { id: 'agents', icon: '🤖' },
+  { id: 'library', icon: '📚' },
+  { id: 'notifications', icon: '🔔' },
+  { id: 'voice', icon: '🎤' },
+  { id: 'hotkeys', icon: '⌨️' },
+  { id: 'usage', icon: '📊' },
+  { id: 'remote', icon: '📱' }
+] as const
+type PageId = (typeof PAGES)[number]['id']
+
+/** Page shown last – reopening the dialog continues there (for as long as the app runs) */
+const PAGE_KEY = 'devhub.settingsPage'
+function lastPage(): PageId {
+  const saved = sessionStorage.getItem(PAGE_KEY)
+  return PAGES.find((p) => p.id === saved)?.id ?? 'general'
+}
+
 interface Props {
   settings: Settings
   voiceStatus: VoiceStatus
@@ -55,6 +75,78 @@ interface Props {
   onRemoveEngine: (e: Engine) => void
 }
 
+/**
+ * Group of settings with a heading (and optionally an action on the right, e.g. "New …").
+ * Without a title (page with a single group), the page title is the heading.
+ */
+function Group(p: {
+  title?: string
+  action?: React.ReactNode
+  help?: React.ReactNode
+  children?: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <section className="settings-group">
+      {(p.title || p.action) && (
+        <div className="settings-group-header">
+          <h4>{p.title}</h4>
+          {p.action}
+        </div>
+      )}
+      {p.children && <div className="settings-card">{p.children}</div>}
+      {p.help && <p className="settings-group-help muted small">{p.help}</p>}
+    </section>
+  )
+}
+
+/** One line in a card: label + help on the left, control on the right */
+function Row(p: {
+  label: React.ReactNode
+  help?: React.ReactNode
+  error?: string | null
+  disabled?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className={p.disabled ? 'setting-row disabled' : 'setting-row'}>
+      <div className="setting-text">
+        <span className="setting-label">{p.label}</span>
+        {p.error ? (
+          <small className="error">{p.error}</small>
+        ) : (
+          p.help && <small className="muted">{p.help}</small>
+        )}
+      </div>
+      <div className="setting-control">{p.children}</div>
+    </div>
+  )
+}
+
+/** On/off setting as a switch */
+function Toggle(p: {
+  label: React.ReactNode
+  help?: React.ReactNode
+  checked: boolean
+  disabled?: boolean
+  onChange: (checked: boolean) => void
+}): React.JSX.Element {
+  return (
+    <label className={p.disabled ? 'setting-row toggle disabled' : 'setting-row toggle'}>
+      <div className="setting-text">
+        <span className="setting-label">{p.label}</span>
+        {p.help && <small className="muted">{p.help}</small>}
+      </div>
+      <input
+        type="checkbox"
+        className="switch"
+        checked={p.checked}
+        disabled={p.disabled}
+        onChange={(e) => p.onChange(e.target.checked)}
+      />
+    </label>
+  )
+}
+
 /** Number as a setting: draft kept locally, saved when leaving the field */
 function NumberSetting(p: {
   label: string
@@ -66,10 +158,10 @@ function NumberSetting(p: {
   const [draft, setDraft] = useState(String(p.value))
   const [error, setError] = useState<string | null>(null)
   return (
-    <label>
-      <span>{p.label}</span>
+    <Row label={p.label} help={p.help} error={error}>
       <input
         type="number"
+        className="setting-number"
         min={0}
         step={p.step ?? 1}
         value={draft}
@@ -83,8 +175,7 @@ function NumberSetting(p: {
           p.onSave(n).catch((e) => setError(errorText(e)))
         }}
       />
-      {error ? <small className="error">{error}</small> : <small className="muted">{p.help}</small>}
-    </label>
+    </Row>
   )
 }
 
@@ -117,28 +208,27 @@ function RemoteSettings({
     update(patch).catch((e) => setError(errorText(e)))
   }
   return (
-    <>
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={remoteEnabled}
-          onChange={(e) => change({ remoteEnabled: e.target.checked })}
-        />
-        {t('settings.remoteEnable')}
-      </label>
-      <small className="muted">{t('settings.remoteHelp')}</small>
+    <Group help={t('settings.remoteHelp')}>
+      <Toggle
+        label={t('settings.remoteEnable')}
+        checked={remoteEnabled}
+        onChange={(remoteEnabled) => change({ remoteEnabled })}
+      />
       {remoteEnabled && (
-        <div className="form">
-          <NumberSetting
-            key={remotePort}
-            label={t('settings.remotePort')}
-            value={remotePort}
-            help="1024–65535"
-            onSave={(port) => update({ remotePort: port })}
-          />
+        <NumberSetting
+          key={remotePort}
+          label={t('settings.remotePort')}
+          value={remotePort}
+          help="1024–65535"
+          onSave={(port) => update({ remotePort: port })}
+        />
+      )}
+      {remoteEnabled && (info?.error || info?.running) && (
+        <div className="setting-block">
           {info?.error && <small className="error">{info.error}</small>}
           {info?.running && (
-            <div>
+            <>
+              <span className="setting-label">{t('settings.remoteAddresses')}</span>
               {info.urls.length === 0 && (
                 <small className="muted">{t('settings.remoteNoAddress')}</small>
               )}
@@ -157,12 +247,16 @@ function RemoteSettings({
               >
                 {t('settings.remoteNewAddress')}
               </button>
-            </div>
+            </>
           )}
         </div>
       )}
-      {error && <small className="error">{error}</small>}
-    </>
+      {error && (
+        <div className="setting-block">
+          <small className="error">{error}</small>
+        </div>
+      )}
+    </Group>
   )
 }
 
@@ -188,31 +282,66 @@ function ProgramSetting(p: {
     }
   }
   return (
-    <div className="form">
-      <label>
-        <span>{p.label}</span>
-        <ProgramInput
-          value={draft}
-          onChange={(v) => {
-            setDraft(v)
-            setError(null)
-          }}
-          onCommit={save}
-          placeholder={p.placeholder}
-        />
-        {error ? (
-          <small className="error">{error}</small>
-        ) : (
-          <small className="muted">{p.help}</small>
-        )}
-      </label>
+    <div className="setting-block">
+      <span className="setting-label">{p.label}</span>
+      <ProgramInput
+        value={draft}
+        onChange={(v) => {
+          setDraft(v)
+          setError(null)
+        }}
+        onCommit={save}
+        placeholder={p.placeholder}
+      />
+      {error ? <small className="error">{error}</small> : <small className="muted">{p.help}</small>}
     </div>
+  )
+}
+
+/** List of templates/prompts/engines with edit + delete per entry */
+function ItemList<T extends { id: string; name: string }>(p: {
+  items: T[]
+  detail: (item: T) => string
+  confirmDelete: (item: T) => string
+  onEdit: (item: T) => void
+  onRemove: (item: T) => void
+  empty: string
+}): React.JSX.Element {
+  const t = useT()
+  if (!p.items.length) return <div className="setting-empty muted">{p.empty}</div>
+  return (
+    <>
+      {p.items.map((item) => (
+        <div key={item.id} className="setting-item">
+          <span className="template-info">
+            <span className="template-name">{item.name}</span>
+            <span className="muted"> · {p.detail(item)}</span>
+          </span>
+          <button className="link" onClick={() => p.onEdit(item)}>
+            {t('common.edit')}
+          </button>
+          <button
+            className="link danger"
+            onClick={() => {
+              if (confirm(p.confirmDelete(item))) p.onRemove(item)
+            }}
+          >
+            {t('common.delete')}
+          </button>
+        </div>
+      ))}
+    </>
   )
 }
 
 function SettingsDialog(props: Props): React.JSX.Element {
   const { settings, voiceStatus } = props
   const t = useT()
+  const [page, setPageState] = useState<PageId>(lastPage)
+  const setPage = (id: PageId): void => {
+    sessionStorage.setItem(PAGE_KEY, id)
+    setPageState(id)
+  }
 
   const update = async (patch: Partial<Settings>): Promise<void> =>
     props.onSettingsChanged(await window.api.settings.update(patch))
@@ -245,281 +374,39 @@ function SettingsDialog(props: Props): React.JSX.Element {
     props.onClose()
   }
 
-  return (
-    <Modal
-      title={t('common.settings')}
-      onClose={close}
-      width={600}
-      footer={<button onClick={close}>{t('common.close')}</button>}
-    >
-      <section className="settings-section">
-        <h3>🌐 {t('settings.languageTitle')}</h3>
-        <div className="form">
-          <label>
-            <span>{t('settings.languageLabel')}</span>
-            <select
-              value={settings.language}
-              onChange={(e) => changeLanguage(e.target.value as LanguageSetting)}
-            >
-              <option value="system">{t('settings.languageSystem')}</option>
-              {LANGUAGE_CODES.map((code) => (
-                <option key={code} value={code}>
-                  {LANGUAGES[code].name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </section>
-
-      <section className="settings-section">
-        <h3>{t('settings.agentStartTitle')}</h3>
-        <div className="form">
-          <label>
-            <span>{t('settings.agentArgsLabel')}</span>
-            <input
-              className="mono"
-              value={argsDraft}
-              onChange={(e) => {
-                setArgsDraft(e.target.value)
-                setArgsSaveError(null)
-              }}
-              onBlur={saveArgs}
-              placeholder={t('settings.agentArgsPlaceholder')}
-              spellCheck={false}
-            />
-          </label>
-        </div>
-        {argsError ? <p className="error small">{argsError}</p> : <AgentArgsHelp scope="global" />}
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={settings.autoResume}
-            onChange={(e) => update({ autoResume: e.target.checked })}
-          />
-          {t('settings.autoResume')}
-        </label>
-        <small className="muted">{t('settings.autoResumeHelp')}</small>
-      </section>
-
-      <section className="settings-section">
-        <h3>{t('settings.templatesTitle')}</h3>
-        {props.templates.length > 0 && (
-          <div className="template-list">
-            {props.templates.map((tpl) => (
-              <div key={tpl.id} className="template-item">
-                <span className="template-info">
-                  <span className="template-name">{tpl.name}</span>
-                  <span className="muted">
-                    {' · '}
-                    {tpl.model || t('settings.templateModelFromFlags')}
-                    {tpl.instructions ? ` · ${tpl.instructions}` : ''}
-                  </span>
-                </span>
-                <button className="link" onClick={() => props.onEditTemplate(tpl)}>
-                  {t('common.edit')}
-                </button>
-                <button
-                  className="link danger"
-                  onClick={() => {
-                    if (confirm(t('settings.confirmDeleteTemplate', { name: tpl.name })))
-                      props.onRemoveTemplate(tpl)
-                  }}
-                >
-                  {t('common.delete')}
-                </button>
-              </div>
+  const general = (
+    <>
+      <Group title={t('settings.languageTitle')}>
+        <Row label={t('settings.languageLabel')}>
+          <select
+            value={settings.language}
+            onChange={(e) => changeLanguage(e.target.value as LanguageSetting)}
+          >
+            <option value="system">{t('settings.languageSystem')}</option>
+            {LANGUAGE_CODES.map((code) => (
+              <option key={code} value={code}>
+                {LANGUAGES[code].name}
+              </option>
             ))}
-          </div>
-        )}
-        <button onClick={() => props.onEditTemplate(null)}>{t('settings.newTemplate')}</button>
-        <p className="muted small">{t('settings.templatesHelp')}</p>
-      </section>
-
-      <section className="settings-section">
-        <h3>{t('common.teams')}</h3>
-        {props.teamTemplates.length > 0 && (
-          <div className="template-list">
-            {props.teamTemplates.map((team) => (
-              <div key={team.id} className="template-item">
-                <span className="template-info">
-                  <span className="template-name">{team.name}</span>
-                  <span className="muted">
-                    {' · '}
-                    {team.members
-                      .map(
-                        (m) =>
-                          props.templates.find((x) => x.id === m.templateId)?.name ??
-                          t('common.agent')
-                      )
-                      .join(', ')}
-                  </span>
-                </span>
-                <button className="link" onClick={() => props.onEditTeam(team)}>
-                  {t('common.edit')}
-                </button>
-                <button
-                  className="link danger"
-                  onClick={() => {
-                    if (confirm(t('settings.confirmDeleteTeam', { name: team.name })))
-                      props.onRemoveTeam(team)
-                  }}
-                >
-                  {t('common.delete')}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        <button onClick={() => props.onEditTeam(null)}>{t('settings.newTeam')}</button>
-        <p className="muted small">{t('settings.teamsHelp')}</p>
-      </section>
-
-      <section className="settings-section">
-        <h3>{t('settings.promptsTitle')}</h3>
-        {props.prompts.length > 0 && (
-          <div className="template-list">
-            {props.prompts.map((p) => (
-              <div key={p.id} className="template-item">
-                <span className="template-info">
-                  <span className="template-name">{p.name}</span>
-                  <span className="muted"> · {p.text}</span>
-                </span>
-                <button className="link" onClick={() => props.onEditPrompt(p)}>
-                  {t('common.edit')}
-                </button>
-                <button
-                  className="link danger"
-                  onClick={() => {
-                    if (confirm(t('settings.confirmDeletePrompt', { name: p.name })))
-                      props.onRemovePrompt(p)
-                  }}
-                >
-                  {t('common.delete')}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        <button onClick={() => props.onEditPrompt(null)}>{t('settings.newPrompt')}</button>
-        <p className="muted small">{t('settings.promptsHelp')}</p>
-      </section>
-
-      <section className="settings-section">
-        <h3>{t('settings.enginesTitle')}</h3>
-        {props.engines.length > 0 && (
-          <div className="template-list">
-            {props.engines.map((e) => (
-              <div key={e.id} className="template-item">
-                <span className="template-info">
-                  <span className="template-name">{e.name}</span>
-                  <span className="muted"> · {e.command}</span>
-                </span>
-                <button className="link" onClick={() => props.onEditEngine(e)}>
-                  {t('common.edit')}
-                </button>
-                <button
-                  className="link danger"
-                  onClick={() => {
-                    if (confirm(t('settings.confirmDeleteEngine', { name: e.name })))
-                      props.onRemoveEngine(e)
-                  }}
-                >
-                  {t('common.delete')}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        <button onClick={() => props.onEditEngine(null)}>{t('settings.newEngine')}</button>
-        <p className="muted small">{t('settings.enginesHelp')}</p>
-      </section>
-
-      <section className="settings-section">
-        <h3>{t('settings.inboxTitle')}</h3>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={settings.notifyOnWaiting}
-            onChange={(e) => update({ notifyOnWaiting: e.target.checked })}
-          />
-          {t('settings.notifyOnWaiting')}
-        </label>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={settings.permissionInbox}
-            onChange={(e) => update({ permissionInbox: e.target.checked })}
-          />
-          {t('settings.permissionInbox')}
-        </label>
-        <small className="muted">{t('settings.permissionInboxHelp')}</small>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={settings.reviewOnShowDiff}
-            onChange={(e) => update({ reviewOnShowDiff: e.target.checked })}
-          />
-          {t('settings.reviewOnShowDiff')}
-        </label>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={settings.voiceReadback}
-            onChange={(e) => update({ voiceReadback: e.target.checked })}
-          />
-          {t('settings.voiceReadback')}
-        </label>
-        <small className="muted">{t('settings.voiceReadbackHelp')}</small>
-      </section>
-
-      <section className="settings-section">
-        <h3>{t('settings.usageTitle')}</h3>
-        <div className="form">
-          <NumberSetting
-            label={t('settings.contextWarnLabel')}
-            value={settings.contextWarnTokens}
-            step={10000}
-            help={t('settings.contextWarnHelp')}
-            onSave={(contextWarnTokens) => update({ contextWarnTokens })}
-          />
-          <NumberSetting
-            label={t('settings.priceInputLabel')}
-            value={settings.priceInput}
-            step={0.5}
-            help={t('settings.priceInputHelp')}
-            onSave={(priceInput) => update({ priceInput })}
-          />
-          <NumberSetting
-            label={t('settings.priceOutputLabel')}
-            value={settings.priceOutput}
-            step={0.5}
-            help={t('settings.priceOutputHelp')}
-            onSave={(priceOutput) => update({ priceOutput })}
-          />
-        </div>
-      </section>
-
-      <section className="settings-section">
-        <h3>{t('settings.remoteTitle')}</h3>
-        <RemoteSettings settings={settings} update={update} />
-      </section>
-
-      <section className="settings-section">
-        <h3>{t('settings.filePreviewTitle')}</h3>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={settings.showEditedFiles}
-            onChange={(e) => update({ showEditedFiles: e.target.checked })}
-          />
-          {t('settings.showEditedFiles')}
-        </label>
-        <small className="muted">{t('settings.showEditedFilesHelp')}</small>
-      </section>
-
-      <section className="settings-section">
-        <h3>{t('settings.openWithTitle')}</h3>
+          </select>
+        </Row>
+      </Group>
+      <Group title={t('settings.filePreviewTitle')}>
+        <Toggle
+          label={t('settings.showSidePanel')}
+          help={t('settings.showSidePanelHelp')}
+          checked={settings.showSidePanel}
+          onChange={(showSidePanel) => update({ showSidePanel })}
+        />
+        <Toggle
+          label={t('settings.showEditedFiles')}
+          help={t('settings.showEditedFilesHelp')}
+          checked={settings.showEditedFiles}
+          disabled={!settings.showSidePanel}
+          onChange={(showEditedFiles) => update({ showEditedFiles })}
+        />
+      </Group>
+      <Group title={t('settings.openWithTitle')} help={t('settings.openWithPerProject')}>
         <ProgramSetting
           label={t('settings.projectFileAppLabel')}
           value={settings.projectFileApp}
@@ -538,116 +425,314 @@ function SettingsDialog(props: Props): React.JSX.Element {
           }
           onSave={(folderApp) => update({ folderApp })}
         />
-        <small className="muted">{t('settings.openWithPerProject')}</small>
-      </section>
+      </Group>
+    </>
+  )
 
-      <section className="settings-section">
-        <h3>{t('settings.voiceModelTitle')}</h3>
-        <VoiceModels status={voiceStatus} onChanged={props.onVoiceChanged} />
-      </section>
-
-      <section className="settings-section">
-        <h3>{t('settings.voiceTitle')}</h3>
-        <label className="checkbox">
+  const agents = (
+    <>
+      <Group title={t('settings.agentStartTitle')}>
+        <div className="setting-block">
+          <span className="setting-label">{t('settings.agentArgsLabel')}</span>
           <input
-            type="checkbox"
-            checked={settings.voiceAutoSend}
-            onChange={(e) => update({ voiceAutoSend: e.target.checked })}
+            className="mono"
+            value={argsDraft}
+            onChange={(e) => {
+              setArgsDraft(e.target.value)
+              setArgsSaveError(null)
+            }}
+            onBlur={saveArgs}
+            placeholder={t('settings.agentArgsPlaceholder')}
+            spellCheck={false}
           />
-          {t('settings.voiceAutoSend')}
-        </label>
-        <small className="muted">{t('settings.voiceAutoSendHelp')}</small>
-        <div className="form">
-          <label>
-            <span>{t('settings.spokenLanguageLabel')}</span>
-            <select
-              value={settings.voiceFixedLanguage ?? ''}
-              onChange={(e) => update({ voiceFixedLanguage: e.target.value || null })}
-            >
-              <option value="">{t('settings.spokenLanguageAuto')}</option>
-              {FIXED_LANGUAGES.map((code) => (
-                <option key={code} value={code}>
-                  {t('settings.spokenLanguageAlways', { language: languageName(code) })}
-                </option>
-              ))}
-            </select>
-          </label>
+          {argsError ? (
+            <p className="error small">{argsError}</p>
+          ) : (
+            <AgentArgsHelp scope="global" />
+          )}
         </div>
-        {settings.voiceFixedLanguage ? (
-          <small className="muted">{t('settings.spokenLanguageFixedHelp')}</small>
-        ) : (
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={settings.voiceRememberLanguage}
-              onChange={(e) => update({ voiceRememberLanguage: e.target.checked })}
-            />
-            {t('settings.voiceRememberLanguage')}
-          </label>
-        )}
-        {!settings.voiceFixedLanguage && settings.voiceRememberLanguage && (
-          <small className="muted">
-            {canRememberLanguage(settings.voiceLanguage) ? (
-              <>
-                {t('settings.rememberedBefore')}
-                <strong>{languageName(settings.voiceLanguage)}</strong>
-                {t('settings.rememberedAfter')}{' '}
-                <button className="link" onClick={() => update({ voiceLanguage: null })}>
-                  {t('settings.rememberedForget')}
-                </button>
-              </>
-            ) : (
-              t('settings.rememberedNone')
-            )}
-          </small>
-        )}
-      </section>
+        <Toggle
+          label={t('settings.autoResume')}
+          help={t('settings.autoResumeHelp')}
+          checked={settings.autoResume}
+          onChange={(autoResume) => update({ autoResume })}
+        />
+      </Group>
+      <Group
+        title={t('settings.enginesTitle')}
+        help={t('settings.enginesHelp')}
+        action={
+          <button className="small" onClick={() => props.onEditEngine(null)}>
+            {t('settings.newEngine')}
+          </button>
+        }
+      >
+        <ItemList
+          items={props.engines}
+          detail={(e) => e.command}
+          confirmDelete={(e) => t('settings.confirmDeleteEngine', { name: e.name })}
+          onEdit={props.onEditEngine}
+          onRemove={props.onRemoveEngine}
+          empty={t('settings.emptyEngines')}
+        />
+      </Group>
+    </>
+  )
 
-      <section className="settings-section">
-        <h3>{t('settings.hotkeysTitle')}</h3>
-        <table className="hotkeys">
-          <tbody>
-            <tr>
-              <td>
-                <HotkeyInput
-                  value={settings.hotkeyAgentVoice}
-                  defaultValue={DEFAULT_HOTKEYS.agentVoice}
-                  onChange={(hotkeyAgentVoice) => update({ hotkeyAgentVoice })}
-                />
-              </td>
-              <td>{t('settings.hotkeyAgentVoice')}</td>
-            </tr>
-            <tr>
-              <td>
-                <HotkeyInput
-                  global
-                  value={settings.hotkeyGlobalVoice}
-                  defaultValue={DEFAULT_HOTKEYS.globalVoice}
-                  onChange={(hotkeyGlobalVoice) => update({ hotkeyGlobalVoice })}
-                />
-              </td>
-              <td>{t('settings.hotkeyGlobalVoice')}</td>
-            </tr>
-            <tr>
-              <td>
-                <HotkeyInput
-                  value={settings.hotkeyEditor}
-                  defaultValue={DEFAULT_HOTKEYS.editor}
-                  onChange={(hotkeyEditor) => update({ hotkeyEditor })}
-                />
-              </td>
-              <td>{t('settings.hotkeyEditor')}</td>
-            </tr>
-            <tr>
-              <td>
-                <kbd>Esc</kbd>
-              </td>
-              <td>{t('settings.hotkeyCancelRecording')}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p className="muted small">{t('settings.hotkeysHelp')}</p>
-      </section>
+  const library = (
+    <>
+      <Group
+        title={t('settings.templatesTitle')}
+        help={t('settings.templatesHelp')}
+        action={
+          <button className="small" onClick={() => props.onEditTemplate(null)}>
+            {t('settings.newTemplate')}
+          </button>
+        }
+      >
+        <ItemList
+          items={props.templates}
+          detail={(tpl) =>
+            (tpl.model || t('settings.templateModelFromFlags')) +
+            (tpl.instructions ? ` · ${tpl.instructions}` : '')
+          }
+          confirmDelete={(tpl) => t('settings.confirmDeleteTemplate', { name: tpl.name })}
+          onEdit={props.onEditTemplate}
+          onRemove={props.onRemoveTemplate}
+          empty={t('settings.emptyTemplates')}
+        />
+      </Group>
+      <Group
+        title={t('common.teams')}
+        help={t('settings.teamsHelp')}
+        action={
+          <button className="small" onClick={() => props.onEditTeam(null)}>
+            {t('settings.newTeam')}
+          </button>
+        }
+      >
+        <ItemList
+          items={props.teamTemplates}
+          detail={(team) =>
+            team.members
+              .map(
+                (m) => props.templates.find((x) => x.id === m.templateId)?.name ?? t('common.agent')
+              )
+              .join(', ')
+          }
+          confirmDelete={(team) => t('settings.confirmDeleteTeam', { name: team.name })}
+          onEdit={props.onEditTeam}
+          onRemove={props.onRemoveTeam}
+          empty={t('settings.emptyTeams')}
+        />
+      </Group>
+      <Group
+        title={t('settings.promptsTitle')}
+        help={t('settings.promptsHelp')}
+        action={
+          <button className="small" onClick={() => props.onEditPrompt(null)}>
+            {t('settings.newPrompt')}
+          </button>
+        }
+      >
+        <ItemList
+          items={props.prompts}
+          detail={(p) => p.text}
+          confirmDelete={(p) => t('settings.confirmDeletePrompt', { name: p.name })}
+          onEdit={props.onEditPrompt}
+          onRemove={props.onRemovePrompt}
+          empty={t('settings.emptyPrompts')}
+        />
+      </Group>
+    </>
+  )
+
+  const notifications = (
+    <Group>
+      <Toggle
+        label={t('settings.notifyOnWaiting')}
+        checked={settings.notifyOnWaiting}
+        onChange={(notifyOnWaiting) => update({ notifyOnWaiting })}
+      />
+      <Toggle
+        label={t('settings.permissionInbox')}
+        help={t('settings.permissionInboxHelp')}
+        checked={settings.permissionInbox}
+        onChange={(permissionInbox) => update({ permissionInbox })}
+      />
+      <Toggle
+        label={t('settings.reviewOnShowDiff')}
+        checked={settings.reviewOnShowDiff}
+        onChange={(reviewOnShowDiff) => update({ reviewOnShowDiff })}
+      />
+    </Group>
+  )
+
+  const voice = (
+    <>
+      <Group title={t('settings.voiceTitle')}>
+        <Toggle
+          label={t('settings.voiceAutoSend')}
+          help={t('settings.voiceAutoSendHelp')}
+          checked={settings.voiceAutoSend}
+          onChange={(voiceAutoSend) => update({ voiceAutoSend })}
+        />
+        <Row
+          label={t('settings.spokenLanguageLabel')}
+          help={settings.voiceFixedLanguage ? t('settings.spokenLanguageFixedHelp') : undefined}
+        >
+          <select
+            value={settings.voiceFixedLanguage ?? ''}
+            onChange={(e) => update({ voiceFixedLanguage: e.target.value || null })}
+          >
+            <option value="">{t('settings.spokenLanguageAuto')}</option>
+            {FIXED_LANGUAGES.map((code) => (
+              <option key={code} value={code}>
+                {t('settings.spokenLanguageAlways', { language: languageName(code) })}
+              </option>
+            ))}
+          </select>
+        </Row>
+        {!settings.voiceFixedLanguage && (
+          <Toggle
+            label={t('settings.voiceRememberLanguage')}
+            help={
+              settings.voiceRememberLanguage &&
+              (canRememberLanguage(settings.voiceLanguage) ? (
+                <>
+                  {t('settings.rememberedBefore')}
+                  <strong>{languageName(settings.voiceLanguage)}</strong>
+                  {t('settings.rememberedAfter')}{' '}
+                  <button
+                    className="link"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      update({ voiceLanguage: null })
+                    }}
+                  >
+                    {t('settings.rememberedForget')}
+                  </button>
+                </>
+              ) : (
+                t('settings.rememberedNone')
+              ))
+            }
+            checked={settings.voiceRememberLanguage}
+            onChange={(voiceRememberLanguage) => update({ voiceRememberLanguage })}
+          />
+        )}
+        <Toggle
+          label={t('settings.voiceReadback')}
+          help={t('settings.voiceReadbackHelp')}
+          checked={settings.voiceReadback}
+          onChange={(voiceReadback) => update({ voiceReadback })}
+        />
+      </Group>
+      <Group title={t('settings.voiceModelTitle')}>
+        <div className="setting-block">
+          <VoiceModels status={voiceStatus} onChanged={props.onVoiceChanged} />
+        </div>
+      </Group>
+    </>
+  )
+
+  const hotkeys = (
+    <Group help={t('settings.hotkeysHelp')}>
+      <Row label={t('settings.hotkeyAgentVoice')}>
+        <HotkeyInput
+          value={settings.hotkeyAgentVoice}
+          defaultValue={DEFAULT_HOTKEYS.agentVoice}
+          onChange={(hotkeyAgentVoice) => update({ hotkeyAgentVoice })}
+        />
+      </Row>
+      <Row label={t('settings.hotkeyGlobalVoice')}>
+        <HotkeyInput
+          global
+          value={settings.hotkeyGlobalVoice}
+          defaultValue={DEFAULT_HOTKEYS.globalVoice}
+          onChange={(hotkeyGlobalVoice) => update({ hotkeyGlobalVoice })}
+        />
+      </Row>
+      <Row label={t('settings.hotkeyEditor')}>
+        <HotkeyInput
+          value={settings.hotkeyEditor}
+          defaultValue={DEFAULT_HOTKEYS.editor}
+          onChange={(hotkeyEditor) => update({ hotkeyEditor })}
+        />
+      </Row>
+      <Row label={t('settings.hotkeyCancelRecording')}>
+        <kbd>Esc</kbd>
+      </Row>
+    </Group>
+  )
+
+  const usage = (
+    <>
+      <Group title={t('settings.contextTitle')}>
+        <NumberSetting
+          label={t('settings.contextWarnLabel')}
+          value={settings.contextWarnTokens}
+          step={10000}
+          help={t('settings.contextWarnHelp')}
+          onSave={(contextWarnTokens) => update({ contextWarnTokens })}
+        />
+      </Group>
+      <Group title={t('settings.pricesTitle')}>
+        <NumberSetting
+          label={t('settings.priceInputLabel')}
+          value={settings.priceInput}
+          step={0.5}
+          help={t('settings.priceInputHelp')}
+          onSave={(priceInput) => update({ priceInput })}
+        />
+        <NumberSetting
+          label={t('settings.priceOutputLabel')}
+          value={settings.priceOutput}
+          step={0.5}
+          help={t('settings.priceOutputHelp')}
+          onSave={(priceOutput) => update({ priceOutput })}
+        />
+      </Group>
+    </>
+  )
+
+  const content: Record<PageId, React.ReactNode> = {
+    general,
+    agents,
+    library,
+    notifications,
+    voice,
+    hotkeys,
+    usage,
+    remote: <RemoteSettings settings={settings} update={update} />
+  }
+
+  return (
+    <Modal
+      title={t('common.settings')}
+      onClose={close}
+      width={900}
+      className="settings-modal"
+      footer={<button onClick={close}>{t('common.close')}</button>}
+    >
+      <div className="settings-layout">
+        <nav className="settings-nav">
+          {PAGES.map((p) => (
+            <button
+              key={p.id}
+              className={p.id === page ? 'settings-nav-item active' : 'settings-nav-item'}
+              onClick={() => setPage(p.id)}
+            >
+              <span className="settings-nav-icon">{p.icon}</span>
+              {t(`settings.page_${p.id}`)}
+            </button>
+          ))}
+        </nav>
+        <div className="settings-content" key={page}>
+          <h3 className="settings-page-title">{t(`settings.page_${page}`)}</h3>
+          {content[page]}
+        </div>
+      </div>
     </Modal>
   )
 }

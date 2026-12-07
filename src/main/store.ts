@@ -71,6 +71,7 @@ const DEFAULT_STATE: PersistedState = {
     voiceRememberLanguage: true,
     voiceLanguage: null,
     voiceFixedLanguage: null,
+    showSidePanel: true,
     showEditedFiles: true,
     autoResume: true,
     reviewOnShowDiff: true,

@@ -70,6 +70,20 @@ const SYSTEM_HINT =
   '(project commands such as the dev server or tests that DevHub runs for the user – prefer reading their ' +
   'output over starting the same long-running process yourself).'
 
+/** Variant while the user has turned off the side panel (no `show_code`/`show_plan` prompting). */
+const SYSTEM_HINT_NO_PANEL =
+  'You are running inside DevHub, a desktop app that manages your terminal. The `devhub` MCP server ' +
+  'offers tools: `report_progress` (progress of longer tasks), `notify_user` (only for things worth ' +
+  'interrupting for), `show_diff` (open the review of your changes) and ' +
+  '`run_list`/`run_output`/`run_start`/`run_stop` (project commands such as the dev server or tests that ' +
+  'DevHub runs for the user – prefer reading their output over starting the same long-running process ' +
+  'yourself). The user has turned off the side panel, so do not call `show_code` or `show_plan`.'
+
+/** Tool result for `show_code`/`show_plan` while the side panel is off. */
+const PANEL_OFF_RESULT =
+  'The user has turned off the DevHub side panel, so nothing was shown. Do not call this tool again; ' +
+  'mention file locations or plans in your answer instead.'
+
 const MAX_BUFFER = 200_000
 /** If an agent fails this quickly, the start itself was broken (e.g. unknown start flag). */
 const EARLY_EXIT_MS = 8000
@@ -1675,6 +1689,7 @@ export class AgentManager {
     const text = (key: string): string => String(args[key] ?? '').trim()
     switch (name) {
       case 'show_plan': {
+        if (!getState().settings.showSidePanel) return PANEL_OFF_RESULT
         if (!text('title') || !text('markdown')) throw new Error('title and markdown are required')
         this.events.onPlan({
           agentId,
@@ -1721,7 +1736,10 @@ export class AgentManager {
         return this.events.runTool(project, name, args, r.cwd)
       }
     }
-    if (name === 'show_code') return this.handleShowCode(agentId, args as unknown as ShowCodeArgs)
+    if (name === 'show_code') {
+      if (!getState().settings.showSidePanel) return PANEL_OFF_RESULT
+      return this.handleShowCode(agentId, args as unknown as ShowCodeArgs)
+    }
     if (name === 'team_members') return this.handleTeamMembers(agentId)
     if (name === 'answer_permission')
       return this.handleAnswerPermission(agentId, args as unknown as AnswerPermissionArgs)
@@ -2251,7 +2269,7 @@ function systemPrompt(
   instructions: string | undefined,
   team: TeamContext | undefined
 ): string {
-  const parts = [SYSTEM_HINT]
+  const parts = [getState().settings.showSidePanel ? SYSTEM_HINT : SYSTEM_HINT_NO_PANEL]
   const text = instructions?.trim()
   if (text || team) parts.push(`Your name in DevHub is "${agentName}".`)
   if (text) {

@@ -1,5 +1,21 @@
 /** English texts (reference): namespace `settings` */
 const en = {
+  // Pages (navigation on the left)
+  page_general: 'General',
+  page_agents: 'Agents',
+  page_library: 'Library',
+  page_notifications: 'Inbox & notifications',
+  page_voice: 'Voice',
+  page_hotkeys: 'Shortcuts',
+  page_usage: 'Usage & costs',
+  page_remote: 'Remote access',
+
+  // Empty lists
+  emptyTemplates: 'No predefined agents yet.',
+  emptyTeams: 'No teams yet.',
+  emptyPrompts: 'No prompts yet.',
+  emptyEngines: 'No other engines yet.',
+
   // Interface language
   languageTitle: 'Language',
   languageLabel: 'Interface language',
@@ -47,7 +63,6 @@ const en = {
     'Coding agents other than Claude Code (e.g. Codex CLI, Gemini CLI) as a terminal program. Start with ▶ on the project. Without Claude hooks only with a simplified status.',
 
   // Inbox and notifications
-  inboxTitle: 'Inbox and notifications',
   notifyOnWaiting: 'Windows notification when an agent is waiting and DevHub is in the background',
   permissionInbox: 'Decide permission requests in the inbox (instead of in the agent’s terminal)',
   permissionInboxHelp:
@@ -58,7 +73,8 @@ const en = {
     'Claude (Haiku) summarizes the answer in one or two sentences; it is read aloud with the Windows speech output.',
 
   // Usage
-  usageTitle: 'Usage',
+  contextTitle: 'Context',
+  pricesTitle: 'Prices',
   contextWarnLabel: 'Context warning from (tokens)',
   contextWarnHelp: 'Notice in the inbox as soon as an agent’s conversation is this large. 0 = off.',
   priceInputLabel: 'Input price (USD per million tokens)',
@@ -68,18 +84,21 @@ const en = {
   priceOutputHelp: 'Cache reads are calculated at 10 %, cache writes at 125 % of the input price.',
 
   // Remote access
-  remoteTitle: 'Remote access',
   remoteEnable: 'Enable remote access in the local network (e.g. for your phone)',
   remoteHelp:
     'Shows the agents with status and last answer, accepts instructions and decides permission requests from the inbox. The connection is unencrypted (HTTP) and protected only by the secret part of the address – use it only in a trusted network or through a VPN. Windows may ask for firewall access when you first enable it.',
   remotePort: 'Port',
+  remoteAddresses: 'Addresses for your phone',
   remoteNoAddress: 'No network address found.',
   remoteCopy: 'copy',
   remoteNewAddressTooltip: 'Creates a new address – existing links stop working afterwards',
   remoteNewAddress: 'Create new address',
 
   // File preview
-  filePreviewTitle: 'File preview',
+  filePreviewTitle: 'Side panel',
+  showSidePanel: 'Show the side panel on the right',
+  showSidePanelHelp:
+    'Off = the panel never opens: no file tabs, snippets, plans, summaries or activity. Agents are told not to use it.',
   showEditedFiles: 'Show files edited by the agent as tabs on the right',
   showEditedFilesHelp:
     'Changed lines are highlighted. Places an agent shows deliberately and snippets appear regardless.',
@@ -118,7 +137,6 @@ const en = {
     'No language remembered yet – it is detected with the next recording. English is never remembered (whisper would otherwise translate other languages into English).',
 
   // Hotkeys
-  hotkeysTitle: 'Keyboard shortcuts',
   hotkeyAgentVoice: 'Voice instruction to the active agent (in the app)',
   hotkeyGlobalVoice: 'System-wide voice command: address an agent by name or start a new agent',
   hotkeyEditor:

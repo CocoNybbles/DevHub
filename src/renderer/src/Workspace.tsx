@@ -105,6 +105,7 @@ function Workspace(): React.JSX.Element {
     voiceRememberLanguage: true,
     voiceLanguage: null,
     voiceFixedLanguage: null,
+    showSidePanel: true,
     showEditedFiles: true,
     autoResume: true,
     reviewOnShowDiff: true,
@@ -443,9 +444,10 @@ function Workspace(): React.JSX.Element {
   const planKey = `plan:${activeAgentId ?? ''}`
   const shownPlan = activeAgentId ? planByAgent[activeAgentId] : undefined
   const activePlan = shownPlan && !isTabClosed(closedTabs, planKey, shownPlan.at) ? shownPlan : null
-  // Column only while a tab is open – all closed → column hidden
+  // Column only while a tab is open – all closed → column hidden; switched off → never
   const showCodePane =
-    !!codeFocus || activeSnippets.length > 0 || activeEdits.length > 0 || !!activePlan
+    settings.showSidePanel &&
+    (!!codeFocus || activeSnippets.length > 0 || activeEdits.length > 0 || !!activePlan)
 
   /**
    * Two running agents have edited the same file (same path = same directory;
