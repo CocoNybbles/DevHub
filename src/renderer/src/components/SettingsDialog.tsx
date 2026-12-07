@@ -510,6 +510,16 @@ function SettingsDialog(props: Props): React.JSX.Element {
         <label className="checkbox">
           <input
             type="checkbox"
+            checked={settings.showSidePanel}
+            onChange={(e) => update({ showSidePanel: e.target.checked })}
+          />
+          {t('settings.showSidePanel')}
+        </label>
+        <small className="muted">{t('settings.showSidePanelHelp')}</small>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            disabled={!settings.showSidePanel}
             checked={settings.showEditedFiles}
             onChange={(e) => update({ showEditedFiles: e.target.checked })}
           />

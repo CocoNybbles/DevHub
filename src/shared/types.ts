@@ -505,6 +505,8 @@ export interface Settings {
   voiceLanguage: string | null
   /** Fixed language for voice input (whisper code), null = detect automatically */
   voiceFixedLanguage: string | null
+  /** Side panel on the right (files, snippets, plans, activity); off = never shown */
+  showSidePanel: boolean
   /** File preview: show files edited by the active agent as tabs on the right */
   showEditedFiles: boolean
   /** Open the review window when an agent shows its changes (MCP `show_diff`) */

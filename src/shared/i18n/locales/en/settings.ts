@@ -79,7 +79,10 @@ const en = {
   remoteNewAddress: 'Create new address',
 
   // File preview
-  filePreviewTitle: 'File preview',
+  filePreviewTitle: 'Side panel',
+  showSidePanel: 'Show the side panel on the right',
+  showSidePanelHelp:
+    'Off = the panel never opens: no file tabs, snippets, plans, summaries or activity. Agents are told not to use it.',
   showEditedFiles: 'Show files edited by the agent as tabs on the right',
   showEditedFilesHelp:
     'Changed lines are highlighted. Places an agent shows deliberately and snippets appear regardless.',

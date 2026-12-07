@@ -82,7 +82,10 @@ const de: typeof en = {
   remoteNewAddress: 'Neue Adresse erzeugen',
 
   // File preview
-  filePreviewTitle: 'Dateivorschau',
+  filePreviewTitle: 'Seitenpanel',
+  showSidePanel: 'Seitenpanel rechts anzeigen',
+  showSidePanelHelp:
+    'Aus = das Panel öffnet sich nie: keine Datei-Reiter, Snippets, Pläne, Berichte oder Aktivität. Agents werden angewiesen, es nicht zu nutzen.',
   showEditedFiles: 'Vom Agent bearbeitete Dateien rechts als Reiter anzeigen',
   showEditedFilesHelp:
     'Geänderte Zeilen werden hervorgehoben. Stellen, die ein Agent gezielt zeigt, und Snippets erscheinen unabhängig davon.',
