@@ -53,7 +53,9 @@ export function restoreBounds(
   const { area } = best
   const width = Math.round(Math.max(min.width, Math.min(saved.width, area.width)))
   const height = Math.round(Math.max(min.height, Math.min(saved.height, area.height)))
-  const x = Math.round(Math.min(Math.max(saved.x, area.x), area.x + area.width - width))
-  const y = Math.round(Math.min(Math.max(saved.y, area.y), area.y + area.height - height))
+  // Moved inside the work area; a screen smaller than the minimum size keeps the top-left corner
+  // (title bar) on it
+  const x = Math.round(Math.max(area.x, Math.min(saved.x, area.x + area.width - width)))
+  const y = Math.round(Math.max(area.y, Math.min(saved.y, area.y + area.height - height)))
   return { x, y, width, height }
 }

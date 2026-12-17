@@ -69,6 +69,8 @@ const de: typeof en = {
   showInbox: 'Eingang unter der Agentenliste anzeigen',
   showInboxHelp:
     'Wartende Agents, Freigaben, Hinweise und Dateikonflikte. Aus: Freigaben werden wieder im Terminal des Agents entschieden; Hinweise und Dateikonflikte erscheinen nicht.',
+  remoteWithoutInbox:
+    'Fernzugriff ist eingeschaltet, aber der Eingang ist ausgeblendet: Freigaben lassen sich nicht vom Handy aus entscheiden, sie warten im Terminal des Agents.',
   permissionInbox: 'Freigaben im Eingang entscheiden (statt im Terminal des Agents)',
   permissionInboxHelp:
     'Mit „Immer“ entsteht eine Regel fürs Projekt (Projekt bearbeiten → Freigabe-Regeln). Regeln gelten auch ohne diese Einstellung.',

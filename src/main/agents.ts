@@ -85,6 +85,11 @@ const PANEL_OFF_RESULT =
   'The user has turned off the DevHub side panel, so nothing was shown. Do not call this tool again; ' +
   'mention file locations or plans in your answer instead.'
 
+/** Tool result for `notify_user` while the inbox is hidden and no Windows notification was shown. */
+const INBOX_HIDDEN_RESULT =
+  'The user has hidden the DevHub inbox, so this notice was not shown. Put the information in your ' +
+  'answer instead.'
+
 const MAX_BUFFER = 200_000
 /** If an agent fails this quickly, the start itself was broken (e.g. unknown start flag). */
 const EARLY_EXIT_MS = 8000
@@ -224,8 +229,11 @@ export interface AgentEvents {
   onPermissions: (list: PermissionInfo[]) => void
   /** Notice for the user (notify_user, context warning) */
   onNotice: (notice: UserNotice) => void
-  /** Agent is now waiting for the user (question, done, approval) → notification if applicable */
-  onAttention: (agent: Agent, message: string) => void
+  /**
+   * Agent is now waiting for the user (question, done, approval) → notification if applicable.
+   * Returns whether the user was notified (Windows notification shown or shown just before).
+   */
+  onAttention: (agent: Agent, message: string) => boolean
   /** Agent has finished its turn (for reading the summary aloud) */
   onTurnFinished: (agent: Agent) => void
   onPlan: (plan: CodePlan) => void
@@ -1074,6 +1082,10 @@ export class AgentManager {
     const r = this.track(agent, proc, cwd)
     let taskSent = !task
     proc.onData((data) => {
+      if (!r.outputLogged) {
+        r.outputLogged = true
+        logStartup(`agent ${agent.name}: first output after ${Date.now() - r.startedAt} ms`)
+      }
       r.buffer = (r.buffer + data).slice(-MAX_BUFFER)
       this.events.onData(agent.id, data)
       this.setStatus(agent.id, 'working')
@@ -1555,7 +1567,9 @@ export class AgentManager {
     return this.running.get(id)?.activityLog ?? []
   }
 
+  /** Notice in the inbox; dropped while the inbox is hidden (it would pop up later as if new) */
   private notice(agentId: string | undefined, message: string): void {
+    if (!getState().settings.showInbox) return
     this.events.onNotice({ id: this.nextNoticeId++, agentId, message, at: Date.now() })
   }
 
@@ -1758,7 +1772,9 @@ export class AgentManager {
         if (!text('message')) throw new Error('message is required')
         const message = text('message').slice(0, 400)
         this.notice(agentId, `${r.agent.name}: ${message}`)
-        this.events.onAttention(r.agent, message)
+        const notified = this.events.onAttention(r.agent, message)
+        // Hidden inbox: the notice only reaches the user as a Windows notification
+        if (!getState().settings.showInbox && !notified) return INBOX_HIDDEN_RESULT
         return 'The user was notified.'
       }
       case 'report_progress': {

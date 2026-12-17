@@ -8,7 +8,7 @@
  * the user restarts, which must not destroy the evidence). Writing is synchronous so that the
  * last line before a hang is on disk; capped at MAX_BYTES per file.
  */
-import { app } from 'electron'
+import { app, powerMonitor } from 'electron'
 import { appendFileSync, existsSync, renameSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
@@ -50,13 +50,13 @@ export function logStartup(message: string): void {
     `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.${pad(now.getMilliseconds(), 3)}`
   const sinceStart = `+${Math.round(performance.now())} ms`.padStart(11)
   let line = `${time} ${sinceStart}  ${message}\n`
-  if (written + line.length > MAX_BYTES) {
+  if (written + Buffer.byteLength(line) > MAX_BYTES) {
     line = `${time} ${sinceStart}  (log full, further lines dropped)\n`
     full = true
   }
   try {
     appendFileSync(file, line)
-    written += line.length
+    written += Buffer.byteLength(line)
   } catch {
     file = null
   }
@@ -73,10 +73,23 @@ export function since(start: number): string {
  */
 export function startLagMonitor(): void {
   let last = performance.now()
+  // Sleep/hibernation also stops the timer: the wake-up must not look like a long block. The first
+  // tick after waking may come before the 'resume' event, so ticks are ignored until it arrived.
+  let asleep = false
+  powerMonitor.on('suspend', () => {
+    asleep = true
+    logStartup('system going to sleep')
+  })
+  powerMonitor.on('resume', () => {
+    asleep = false
+    last = performance.now()
+    logStartup('system resumed')
+  })
   setInterval(() => {
     const now = performance.now()
     const lag = now - last - LAG_INTERVAL_MS
     last = now
-    if (lag >= LAG_WARN_MS) logStartup(`WARNING main process was blocked for ${Math.round(lag)} ms`)
+    if (lag >= LAG_WARN_MS && !asleep)
+      logStartup(`WARNING main process was blocked for ${Math.round(lag)} ms`)
   }, LAG_INTERVAL_MS).unref()
 }

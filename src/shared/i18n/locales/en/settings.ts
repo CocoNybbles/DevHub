@@ -67,6 +67,8 @@ const en = {
   showInbox: 'Show the inbox below the agent list',
   showInboxHelp:
     'Waiting agents, permission requests, notices and file conflicts. Off: permission requests are decided in the agent’s terminal again; notices and file conflicts are not shown.',
+  remoteWithoutInbox:
+    'Remote access is on, but the inbox is hidden: permission requests cannot be decided from the phone, they wait in the agent’s terminal.',
   permissionInbox: 'Decide permission requests in the inbox (instead of in the agent’s terminal)',
   permissionInboxHelp:
     '“Always” creates a rule for the project (Edit project → Permission rules). Rules apply even without this setting.',

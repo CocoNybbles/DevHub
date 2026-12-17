@@ -163,15 +163,18 @@ function runTool(
 /** Most recently reported waiting reason per agent (no duplicate notifications in quick succession) */
 const lastAttention = new Map<string, { message: string; at: number }>()
 
-/** Agent is waiting for the user and DevHub is in the background → Windows notification + flashing. */
-function notifyAttention(agent: Agent, message: string): void {
-  if (!getState().settings.notifyOnWaiting) return
-  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isFocused()) return
+/**
+ * Agent is waiting for the user and DevHub is in the background → Windows notification + flashing.
+ * Returns whether a notification was shown (now or for the same message just before).
+ */
+function notifyAttention(agent: Agent, message: string): boolean {
+  if (!getState().settings.notifyOnWaiting) return false
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isFocused()) return false
   const last = lastAttention.get(agent.id)
-  if (last && last.message === message && Date.now() - last.at < 5000) return
+  if (last && last.message === message && Date.now() - last.at < 5000) return true
   lastAttention.set(agent.id, { message, at: Date.now() })
   mainWindow.flashFrame(true)
-  if (!Notification.isSupported()) return
+  if (!Notification.isSupported()) return false
   const projectName = getState().projects.find((p) => p.id === agent.projectId)?.name
   const n = new Notification({
     title: projectName ? `${agent.name} · ${projectName}` : agent.name,
@@ -185,6 +188,7 @@ function notifyAttention(agent: Agent, message: string): void {
     send('agents:focusRequest', agent.id)
   })
   n.show()
+  return true
 }
 
 const agents = new AgentManager({
