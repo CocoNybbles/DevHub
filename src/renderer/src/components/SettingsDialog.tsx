@@ -214,6 +214,9 @@ function RemoteSettings({
         checked={remoteEnabled}
         onChange={(remoteEnabled) => change({ remoteEnabled })}
       />
+      {remoteEnabled && !settings.showInbox && (
+        <p className="setting-warning">{t('settings.remoteWithoutInbox')}</p>
+      )}
       {remoteEnabled && (
         <NumberSetting
           key={remotePort}
@@ -555,9 +558,19 @@ function SettingsDialog(props: Props): React.JSX.Element {
         onChange={(notifyOnWaiting) => update({ notifyOnWaiting })}
       />
       <Toggle
+        label={t('settings.showInbox')}
+        help={t('settings.showInboxHelp')}
+        checked={settings.showInbox}
+        onChange={(showInbox) => update({ showInbox })}
+      />
+      {settings.remoteEnabled && !settings.showInbox && (
+        <p className="setting-warning">{t('settings.remoteWithoutInbox')}</p>
+      )}
+      <Toggle
         label={t('settings.permissionInbox')}
         help={t('settings.permissionInboxHelp')}
         checked={settings.permissionInbox}
+        disabled={!settings.showInbox}
         onChange={(permissionInbox) => update({ permissionInbox })}
       />
       <Toggle

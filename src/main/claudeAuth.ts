@@ -1,6 +1,7 @@
 import { exec, spawn } from 'child_process'
 import type { ClaudeAuthState } from '../shared/types'
 import { t } from '../shared/i18n'
+import { logStartup, since } from './startupLog'
 
 /**
  * Runs the Claude CLI via the shell, because on Windows `claude` can be an .exe or an
@@ -24,10 +25,16 @@ function runClaude(
 }
 
 export async function checkClaudeAuth(): Promise<ClaudeAuthState> {
+  let start = performance.now()
   const version = await runClaude(['--version'])
+  logStartup(
+    `  claude --version: exit code ${version.code}, ${version.stdout.trim().slice(0, 60)} (${since(start)})`
+  )
   if (version.code !== 0) return { kind: 'notInstalled' }
 
+  start = performance.now()
   const status = await runClaude(['auth', 'status', '--json'])
+  logStartup(`  claude auth status: exit code ${status.code} (${since(start)})`)
   try {
     const data = JSON.parse(status.stdout)
     if (!data.loggedIn) return { kind: 'loggedOut' }

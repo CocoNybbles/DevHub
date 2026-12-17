@@ -110,6 +110,7 @@ function Workspace(): React.JSX.Element {
     autoResume: true,
     reviewOnShowDiff: true,
     notifyOnWaiting: true,
+    showInbox: true,
     permissionInbox: false,
     voiceReadback: false,
     contextWarnTokens: 150_000,
@@ -904,20 +905,22 @@ function Workspace(): React.JSX.Element {
           engines={engines}
           onStartEngine={(id, engineId) => startAgent(id, undefined, undefined, engineId)}
           inbox={
-            <InboxPanel
-              agents={agents}
-              projects={projects}
-              permissions={permissions}
-              notices={notices}
-              conflicts={conflicts}
-              onSelectAgent={showAgent}
-              onAnswer={(id, answer, message) =>
-                window.api.inbox.answer(id, answer, message).catch(showError)
-              }
-              onReply={(id, text) => window.api.agents.sendLine(id, text).catch(showError)}
-              onDismissNotice={(id) => setNotices((list) => list.filter((n) => n.id !== id))}
-              onDismissConflict={(key) => setDismissedConflicts((s) => new Set(s).add(key))}
-            />
+            settings.showInbox && (
+              <InboxPanel
+                agents={agents}
+                projects={projects}
+                permissions={permissions}
+                notices={notices}
+                conflicts={conflicts}
+                onSelectAgent={showAgent}
+                onAnswer={(id, answer, message) =>
+                  window.api.inbox.answer(id, answer, message).catch(showError)
+                }
+                onReply={(id, text) => window.api.agents.sendLine(id, text).catch(showError)}
+                onDismissNotice={(id) => setNotices((list) => list.filter((n) => n.id !== id))}
+                onDismissConflict={(key) => setDismissedConflicts((s) => new Set(s).add(key))}
+              />
+            )
           }
           onOpenTasks={(id) => {
             const projectId = id ?? currentProjectId

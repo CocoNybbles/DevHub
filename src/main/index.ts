@@ -8,7 +8,8 @@ import {
   globalShortcut,
   session,
   Notification,
-  clipboard
+  clipboard,
+  screen
 } from 'electron'
 import { basename, dirname, join, resolve } from 'path'
 import { randomBytes, randomUUID } from 'crypto'
@@ -39,6 +40,8 @@ import type {
   WhisperModelId
 } from '../shared/types'
 import { checkClaudeAuth, startClaudeLogin } from './claudeAuth'
+import { initStartupLog, logStartup, since, startLagMonitor } from './startupLog'
+import { restoreBounds } from './windowBounds'
 import { AgentManager } from './agents'
 import { applyOrder, getState, updateState } from './store'
 import { RunManager } from './runs'
@@ -82,7 +85,11 @@ applyLanguageSetting(getState().settings.language)
 if (!app.requestSingleInstanceLock()) {
   app.exit(0)
 } else {
+  // Only the instance holding the lock starts a new log (a second launch must not rotate away
+  // the log of a hanging first one)
+  initStartupLog()
   app.on('second-instance', () => {
+    logStartup('second launch attempt → bringing the existing window to the front')
     if (!mainWindow || mainWindow.isDestroyed()) return
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.show()
@@ -156,15 +163,18 @@ function runTool(
 /** Most recently reported waiting reason per agent (no duplicate notifications in quick succession) */
 const lastAttention = new Map<string, { message: string; at: number }>()
 
-/** Agent is waiting for the user and DevHub is in the background → Windows notification + flashing. */
-function notifyAttention(agent: Agent, message: string): void {
-  if (!getState().settings.notifyOnWaiting) return
-  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isFocused()) return
+/**
+ * Agent is waiting for the user and DevHub is in the background → Windows notification + flashing.
+ * Returns whether a notification was shown (now or for the same message just before).
+ */
+function notifyAttention(agent: Agent, message: string): boolean {
+  if (!getState().settings.notifyOnWaiting) return false
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isFocused()) return false
   const last = lastAttention.get(agent.id)
-  if (last && last.message === message && Date.now() - last.at < 5000) return
+  if (last && last.message === message && Date.now() - last.at < 5000) return true
   lastAttention.set(agent.id, { message, at: Date.now() })
   mainWindow.flashFrame(true)
-  if (!Notification.isSupported()) return
+  if (!Notification.isSupported()) return false
   const projectName = getState().projects.find((p) => p.id === agent.projectId)?.name
   const n = new Notification({
     title: projectName ? `${agent.name} · ${projectName}` : agent.name,
@@ -178,6 +188,7 @@ function notifyAttention(agent: Agent, message: string): void {
     send('agents:focusRequest', agent.id)
   })
   n.show()
+  return true
 }
 
 const agents = new AgentManager({
@@ -363,12 +374,45 @@ const IMAGE_TYPES: Record<string, string> = {
   bmp: 'image/bmp'
 }
 
+const WINDOW_MIN = { width: 1000, height: 600 }
+
+/**
+ * Remembers position, size and maximized state of the main window. Saved shortly after every
+ * move/resize (not only on close), so a crash or hard kill keeps the last place as well.
+ */
+function trackWindowState(win: BrowserWindow): void {
+  let timer: NodeJS.Timeout | undefined
+  const save = (): void => {
+    clearTimeout(timer)
+    if (win.isDestroyed() || win.isFullScreen()) return
+    // Minimized: keep the saved maximized flag, isMaximized() is false then
+    const maximized = win.isMinimized()
+      ? (getState().window?.maximized ?? false)
+      : win.isMaximized()
+    updateState((s) => (s.window = { ...win.getNormalBounds(), maximized }))
+  }
+  const later = (): void => {
+    clearTimeout(timer)
+    timer = setTimeout(save, 500)
+  }
+  win.on('move', later)
+  win.on('resize', later)
+  win.on('maximize', later)
+  win.on('unmaximize', later)
+  win.on('close', save)
+}
+
 function createWindow(): void {
+  const saved = getState().window
+  const bounds = restoreBounds(
+    saved,
+    screen.getAllDisplays().map((d) => d.workArea),
+    WINDOW_MIN
+  )
   mainWindow = new BrowserWindow({
-    width: 1600,
-    height: 950,
-    minWidth: 1000,
-    minHeight: 600,
+    ...(bounds ?? { width: 1600, height: 950 }),
+    minWidth: WINDOW_MIN.width,
+    minHeight: WINDOW_MIN.height,
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#1b1d23',
@@ -379,7 +423,26 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  // Screens with different scaling: Windows may size a window created on another screen with the
+  // wrong factor → apply the bounds once more, now on the right screen
+  if (bounds) mainWindow.setBounds(bounds)
+  logStartup(
+    bounds
+      ? `window created at the last place (${bounds.x},${bounds.y} ${bounds.width}×${bounds.height}${saved?.maximized ? ', maximized' : ''})`
+      : saved
+        ? 'window created with the default size (last place is not on any screen now)'
+        : 'window created with the default size'
+  )
+  mainWindow.on('ready-to-show', () => {
+    logStartup('window ready to show')
+    if (saved?.maximized) mainWindow?.maximize()
+    mainWindow?.show()
+  })
+  trackWindowState(mainWindow)
+  mainWindow.webContents.once('did-finish-load', () => logStartup('UI loaded'))
+  mainWindow.on('unresponsive', () => logStartup('WARNING window not responding (renderer busy)'))
+  mainWindow.on('responsive', () => logStartup('window responding again'))
+  mainWindow.on('close', () => logStartup('window close requested'))
   // Flashing in the taskbar (waiting agent) ends as soon as the window is in front again
   mainWindow.on('focus', () => mainWindow?.flashFrame(false))
 
@@ -409,6 +472,7 @@ function createWindow(): void {
 
   mainWindow.webContents.on('render-process-gone', (_, details) => {
     console.error('[DevHub] Renderer gone:', details.reason, details.exitCode)
+    logStartup(`ERROR renderer gone: ${details.reason} (exit code ${details.exitCode})`)
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -469,7 +533,13 @@ function project(id: string): Project {
 
 function registerIpc(): void {
   // --- Claude ---
-  ipcMain.handle('claude:checkAuth', () => checkClaudeAuth())
+  ipcMain.handle('claude:checkAuth', async () => {
+    const start = performance.now()
+    logStartup('login check started')
+    const result = await checkClaudeAuth()
+    logStartup(`login check done: ${result.kind} (${since(start)})`)
+    return result
+  })
   ipcMain.handle('claude:startLogin', () => startClaudeLogin())
 
   // --- Tools ---
@@ -1114,6 +1184,9 @@ function registerIpc(): void {
     if (next.remoteEnabled && !next.remoteToken)
       next.remoteToken = randomBytes(18).toString('base64url')
     updateState((s) => (s.settings = next))
+    // Requests waiting in an inbox that is now off or hidden would stay invisible
+    if (current.permissionInbox && current.showInbox && !(next.permissionInbox && next.showInbox))
+      agents.releaseUserPermissions()
     applyLanguageSetting(next.language)
     remote.apply(next)
     return getState().settings
@@ -1125,6 +1198,8 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(async () => {
+  logStartup('app ready')
+  startLagMonitor()
   electronApp.setAppUserModelId('com.devhub.app')
 
   // F12 opens DevTools in dev mode, Ctrl+R is disabled in the production build
@@ -1136,7 +1211,9 @@ app.whenReady().then(async () => {
   )
   session.defaultSession.setPermissionCheckHandler((_, permission) => permission === 'media')
 
+  const bridgeStart = performance.now()
   await agents.init()
+  logStartup(`agent bridge listening (${since(bridgeStart)})`)
   registerIpc()
   createWindow()
   remote.apply(getState().settings)
@@ -1150,10 +1227,16 @@ app.whenReady().then(async () => {
 
 // Stop the agents but keep them saved → restore on the next start
 app.on('before-quit', () => {
+  const start = performance.now()
+  logStartup('quitting: stopping agents and runs')
   agents.shutdown()
   runs.stopAll()
   remote.stop()
   for (const win of previews.values()) if (!win.isDestroyed()) win.destroy()
+  logStartup(`quitting: stopped (${since(start)})`)
 })
-app.on('will-quit', () => globalShortcut.unregisterAll())
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll()
+  logStartup('quit')
+})
 app.on('window-all-closed', () => app.quit())
