@@ -555,9 +555,16 @@ function SettingsDialog(props: Props): React.JSX.Element {
         onChange={(notifyOnWaiting) => update({ notifyOnWaiting })}
       />
       <Toggle
+        label={t('settings.showInbox')}
+        help={t('settings.showInboxHelp')}
+        checked={settings.showInbox}
+        onChange={(showInbox) => update({ showInbox })}
+      />
+      <Toggle
         label={t('settings.permissionInbox')}
         help={t('settings.permissionInboxHelp')}
         checked={settings.permissionInbox}
+        disabled={!settings.showInbox}
         onChange={(permissionInbox) => update({ permissionInbox })}
       />
       <Toggle

@@ -515,6 +515,8 @@ export interface Settings {
   autoResume: boolean
   /** Windows notification + taskbar flashing when an agent is waiting and DevHub is in the background */
   notifyOnWaiting: boolean
+  /** Inbox at the bottom of the sidebar; off = hidden, permission requests go to the terminal */
+  showInbox: boolean
   /** Decide permission requests in the inbox instead of in the agent's terminal */
   permissionInbox: boolean
   /** Finished agents: read a short summary of the reply aloud */

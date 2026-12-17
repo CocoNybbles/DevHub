@@ -66,6 +66,9 @@ const de: typeof en = {
 
   // Inbox and notifications
   notifyOnWaiting: 'Windows-Benachrichtigung, wenn ein Agent wartet und DevHub im Hintergrund ist',
+  showInbox: 'Eingang unter der Agentenliste anzeigen',
+  showInboxHelp:
+    'Wartende Agents, Freigaben, Hinweise und Dateikonflikte. Aus: Freigaben werden wieder im Terminal des Agents entschieden; Hinweise und Dateikonflikte erscheinen nicht.',
   permissionInbox: 'Freigaben im Eingang entscheiden (statt im Terminal des Agents)',
   permissionInboxHelp:
     'Mit „Immer“ entsteht eine Regel fürs Projekt (Projekt bearbeiten → Freigabe-Regeln). Regeln gelten auch ohne diese Einstellung.',

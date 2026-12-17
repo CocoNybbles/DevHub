@@ -64,6 +64,9 @@ const en = {
 
   // Inbox and notifications
   notifyOnWaiting: 'Windows notification when an agent is waiting and DevHub is in the background',
+  showInbox: 'Show the inbox below the agent list',
+  showInboxHelp:
+    'Waiting agents, permission requests, notices and file conflicts. Off: permission requests are decided in the agent’s terminal again; notices and file conflicts are not shown.',
   permissionInbox: 'Decide permission requests in the inbox (instead of in the agent’s terminal)',
   permissionInboxHelp:
     '“Always” creates a rule for the project (Edit project → Permission rules). Rules apply even without this setting.',

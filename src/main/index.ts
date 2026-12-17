@@ -1180,6 +1180,9 @@ function registerIpc(): void {
     if (next.remoteEnabled && !next.remoteToken)
       next.remoteToken = randomBytes(18).toString('base64url')
     updateState((s) => (s.settings = next))
+    // Requests waiting in an inbox that is now off or hidden would stay invisible
+    if (current.permissionInbox && current.showInbox && !(next.permissionInbox && next.showInbox))
+      agents.releaseUserPermissions()
     applyLanguageSetting(next.language)
     remote.apply(next)
     return getState().settings

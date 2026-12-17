@@ -1827,8 +1827,9 @@ export class AgentManager {
         message: 'No orchestrator is running for your team, so nobody can approve this.'
       })
     }
-    // Normal agents: without the inbox the user decides in the terminal as usual
-    if (!isWorker && !getState().settings.permissionInbox) return Promise.resolve(null)
+    // Normal agents: without the inbox (switched off or hidden) the user decides in the terminal
+    const { permissionInbox, showInbox } = getState().settings
+    if (!isWorker && !(permissionInbox && showInbox)) return Promise.resolve(null)
 
     const id = this.nextPermissionId++
     const input = JSON.stringify(toolInput)
@@ -1882,6 +1883,11 @@ export class AgentManager {
   /** Open approvals that the user decides in the inbox */
   userPermissions(): PermissionInfo[] {
     return [...this.permissions.values()].filter((p) => p.kind === 'user').map((p) => p.info)
+  }
+
+  /** Inbox switched off or hidden: open requests go to claude's own dialog in the terminal */
+  releaseUserPermissions(): void {
+    for (const p of [...this.permissions.values()]) if (p.kind === 'user') p.finish(null)
   }
 
   private emitPermissions(): void {

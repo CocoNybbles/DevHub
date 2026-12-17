@@ -79,6 +79,7 @@ const DEFAULT_STATE: PersistedState = {
     autoResume: true,
     reviewOnShowDiff: true,
     notifyOnWaiting: true,
+    showInbox: true,
     permissionInbox: false,
     voiceReadback: false,
     contextWarnTokens: 150_000,
