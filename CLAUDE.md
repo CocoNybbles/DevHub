@@ -191,6 +191,7 @@ Local Windows desktop app for managing projects and the AI coding agents (Claude
 **Persistence** (`main/store.ts`): `<data>\devhub-state.json` (projects, running agents, settings, `view` = last shown view, plus `tasks`, `archive`, `prompts`, `engines`), written atomically. Add new agent fields that should survive restarts to `persisted()` (`agents.ts`); runtime fields are in the `Omit` of `PersistedAgent`.
 
 - View (`Selection` in `shared/types.ts`): the renderer saves every change via `view:set` (only after `view:get` has been loaded at startup, ref `viewLoaded`); at startup `savedView` → otherwise the first project with agents. Agents that are no longer running are filtered out by `selection` (useMemo) → set `agents` before the selection.
+- Main window (`state.window`: normal bounds + `maximized`): `trackWindowState` in `index.ts` saves 500 ms after every move/resize/(un)maximize and on close (so a hard kill keeps it; minimized keeps the old `maximized` flag, fullscreen is not saved). At start `restoreBounds` (`main/windowBounds.ts`, without Electron) checks the saved place against the work areas of all screens: enough of the title bar on a screen → shrunk/moved into it, otherwise (monitor unplugged) default 1600×950 on the primary screen; `maximized` is applied in both cases. `setBounds` is called again after creating the window (Windows may scale a window created on a screen with another DPI wrongly).
 
 ## Commands
 
@@ -241,6 +242,7 @@ src/
     voicePrompt.ts         Router prompt (pure, testable with real claude via an esbuild script)
     snippets.ts            Transcript incrementally: code blocks, edited files, usage (`UsageTracker`); without Electron
     startupLog.ts          `<data>\startup.log`: startup steps with timestamps, main-process lag warnings
+    windowBounds.ts        Saved window place vs. current screens (`restoreBounds`), without Electron
   preload/index.ts         window.api (contextBridge)
   renderer/src/
     App.tsx                Auth gate → Workspace; type `Selection`
@@ -304,6 +306,7 @@ type in `DevHubApi` (`shared/types.ts`). Always adjust all three together. Event
   - Version = highest tag `v*` on GitHub + patch (or x.y.z, must be newer). **The `package.json` version is not authoritative** (only set for the build and reset afterwards; no commit on `main`). The release API creates tag `vx.y.z` on exactly the built commit; ZIP upload fails → release + tag are deleted again. GitHub API calls retry network errors/5xx up to 3 times (`retrying`; the runner occasionally drops connections with `ECONNABORTED`); creating the release looks up an already created one before retrying, the upload removes a half-uploaded asset first. Build with `--publish never` (otherwise electron-builder publishes on its own in CI). Login: workflow `GITHUB_TOKEN` (or secret `RELEASE_TOKEN`), by hand the Git Credential Manager.
   - v1.0.0 = tag on 0aecc72 (by hand), v1.0.1–1.0.2 by the old script (with a version commit). Download info for users: `README.md`.
 - [x] **Startup log** (branch `feature/startup-log`) – tested in a second instance with 3 resumed agents (23/7/11 MB transcripts): all steps logged, quit sequence logged, a second launch logs "second launch attempt" without rotating, the next start keeps the old file as `startup.prev.log`, blocking main for 2 s via `--inspect` logs the warning. Measured 2026-12-17: startup is not slowed by transcript size (53 MB resume ≈ 1.2 s, reading costs ~5 ms/MB) nor by the history (not read at startup); on a user's machine `claude --version` took ~900 ms (vs 40 ms) – agent start time there is dominated by claude itself
+- [x] **Window place remembered** (branch `feature/startup-log`) – `restoreBounds` by script (10 cases: two screens, unplugged, half off-screen, too large, broken values); in the app via `--inspect` (2 screens, same scaling): moved, maximized (normal size kept), hard kill after a move, second screen, unplugged → default. **Not tested:** screens with different scaling (DPI)
 - Local test ZIP: `npm run build:win` → `dist/DevHub-<ver>-win.zip` (contains `README.txt`)
 
 ## Conventions

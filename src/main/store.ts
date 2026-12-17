@@ -15,6 +15,7 @@ import type {
   TeamTemplate
 } from '../shared/types'
 import { DEFAULT_HOTKEYS } from '../shared/hotkeys'
+import type { WindowState } from './windowBounds'
 
 /** Saved agent; `needsInput` = hint text if it was waiting for input at shutdown. */
 export type PersistedAgent = Omit<
@@ -45,6 +46,8 @@ interface PersistedState {
   prompts: PromptTemplate[]
   /** Further engines besides Claude Code */
   engines: Engine[]
+  /** Position/size of the main window when it was last moved, resized or closed */
+  window?: WindowState
 }
 
 const DEFAULT_STATE: PersistedState = {

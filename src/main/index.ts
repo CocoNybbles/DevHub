@@ -8,7 +8,8 @@ import {
   globalShortcut,
   session,
   Notification,
-  clipboard
+  clipboard,
+  screen
 } from 'electron'
 import { basename, dirname, join, resolve } from 'path'
 import { randomBytes, randomUUID } from 'crypto'
@@ -40,6 +41,7 @@ import type {
 } from '../shared/types'
 import { checkClaudeAuth, startClaudeLogin } from './claudeAuth'
 import { initStartupLog, logStartup, since, startLagMonitor } from './startupLog'
+import { restoreBounds } from './windowBounds'
 import { AgentManager } from './agents'
 import { applyOrder, getState, updateState } from './store'
 import { RunManager } from './runs'
@@ -368,12 +370,45 @@ const IMAGE_TYPES: Record<string, string> = {
   bmp: 'image/bmp'
 }
 
+const WINDOW_MIN = { width: 1000, height: 600 }
+
+/**
+ * Remembers position, size and maximized state of the main window. Saved shortly after every
+ * move/resize (not only on close), so a crash or hard kill keeps the last place as well.
+ */
+function trackWindowState(win: BrowserWindow): void {
+  let timer: NodeJS.Timeout | undefined
+  const save = (): void => {
+    clearTimeout(timer)
+    if (win.isDestroyed() || win.isFullScreen()) return
+    // Minimized: keep the saved maximized flag, isMaximized() is false then
+    const maximized = win.isMinimized()
+      ? (getState().window?.maximized ?? false)
+      : win.isMaximized()
+    updateState((s) => (s.window = { ...win.getNormalBounds(), maximized }))
+  }
+  const later = (): void => {
+    clearTimeout(timer)
+    timer = setTimeout(save, 500)
+  }
+  win.on('move', later)
+  win.on('resize', later)
+  win.on('maximize', later)
+  win.on('unmaximize', later)
+  win.on('close', save)
+}
+
 function createWindow(): void {
+  const saved = getState().window
+  const bounds = restoreBounds(
+    saved,
+    screen.getAllDisplays().map((d) => d.workArea),
+    WINDOW_MIN
+  )
   mainWindow = new BrowserWindow({
-    width: 1600,
-    height: 950,
-    minWidth: 1000,
-    minHeight: 600,
+    ...(bounds ?? { width: 1600, height: 950 }),
+    minWidth: WINDOW_MIN.width,
+    minHeight: WINDOW_MIN.height,
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#1b1d23',
@@ -384,11 +419,22 @@ function createWindow(): void {
     }
   })
 
-  logStartup('window created')
+  // Screens with different scaling: Windows may size a window created on another screen with the
+  // wrong factor → apply the bounds once more, now on the right screen
+  if (bounds) mainWindow.setBounds(bounds)
+  logStartup(
+    bounds
+      ? `window created at the last place (${bounds.x},${bounds.y} ${bounds.width}×${bounds.height}${saved?.maximized ? ', maximized' : ''})`
+      : saved
+        ? 'window created with the default size (last place is not on any screen now)'
+        : 'window created with the default size'
+  )
   mainWindow.on('ready-to-show', () => {
     logStartup('window ready to show')
+    if (saved?.maximized) mainWindow?.maximize()
     mainWindow?.show()
   })
+  trackWindowState(mainWindow)
   mainWindow.webContents.once('did-finish-load', () => logStartup('UI loaded'))
   mainWindow.on('unresponsive', () => logStartup('WARNING window not responding (renderer busy)'))
   mainWindow.on('responsive', () => logStartup('window responding again'))
