@@ -1,6 +1,6 @@
 import * as pty from 'node-pty'
 import { randomUUID } from 'crypto'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { isAbsolute, join, relative, resolve as resolvePath } from 'path'
 import { exec } from 'child_process'
 import type {
@@ -44,6 +44,7 @@ import {
 } from './agentBridge'
 import { applyOrder, dataDir, getState, updateState, type PersistedAgent } from './store'
 import { claudeEnv, resolveClaude } from './tools'
+import { logStartup, since } from './startupLog'
 import { isValidModelName, mergeAgentArgs } from '../shared/agentArgs'
 import {
   createWorktree,
@@ -144,6 +145,9 @@ interface RunningAgent {
   ready: boolean
   /** Other engine: when the last queue job was typed in (it gives no "done" signal) */
   queueSentAt: number
+  /** Startup log: first output / first transcript read already logged */
+  outputLogged?: boolean
+  transcriptLogged?: boolean
 }
 
 /** Open permission request (claude waits for the hook response): decided by the orchestrator or the user */
@@ -401,7 +405,15 @@ export class AgentManager {
   async restore(): Promise<void> {
     if (this.restored) return
     this.restored = true
-    if (!getState().settings.autoResume) return this.archiveSaved()
+    const start = performance.now()
+    logStartup(
+      `restore: ${getState().agents.length} saved agent(s), automatic resume ${getState().settings.autoResume ? 'on' : 'off'}`
+    )
+    if (!getState().settings.autoResume) {
+      await this.archiveSaved()
+      logStartup(`restore: saved agents moved to the history (${since(start)})`)
+      return
+    }
     const projects = new Set(getState().projects.map((p) => p.id))
     for (const saved of getState().agents) {
       if (this.running.has(saved.id)) continue
@@ -417,11 +429,13 @@ export class AgentManager {
         )
       } catch (e) {
         console.error('[DevHub] Could not restore agent:', saved.name, e)
+        logStartup(`ERROR could not restore ${saved.name}: ${e instanceof Error ? e.message : e}`)
         updateState((s) => (s.agents = s.agents.filter((a) => a.id !== saved.id)))
       }
     }
     this.removeEmptyTeams()
     this.emitChanged()
+    logStartup(`restore: all processes started (${since(start)})`)
   }
 
   /**
@@ -885,6 +899,7 @@ export class AgentManager {
   // ---------------------------------------------------------------------------
 
   private async spawn(agent: Agent, task: string | undefined): Promise<void> {
+    const spawnStart = performance.now()
     const project = getState().projects.find((p) => p.id === agent.projectId)
     if (!project) throw new Error(t('agents.projectNotFound'))
     if (!existsSync(project.agentPath))
@@ -928,10 +943,12 @@ export class AgentManager {
       project.agentArgs,
       model ? ['--model', model] : []
     )
-    if (sessionExists(agent.sessionId)) args.push('--resume', agent.sessionId)
-    else if (agent.forkFrom && sessionExists(agent.forkFrom)) {
+    const sessionFile = findSessionFile(agent.sessionId)
+    const forkFile = !sessionFile && agent.forkFrom ? findSessionFile(agent.forkFrom) : null
+    if (sessionFile) args.push('--resume', agent.sessionId)
+    else if (forkFile) {
       // Copy of a conversation: load the old session, continue writing under its own id
-      args.push('--resume', agent.forkFrom, '--fork-session', '--session-id', agent.sessionId)
+      args.push('--resume', agent.forkFrom!, '--fork-session', '--session-id', agent.sessionId)
     } else args.push('--session-id', agent.sessionId)
     args.push('--settings', settingsFile, '--mcp-config', mcpFile)
     args.push(
@@ -968,9 +985,19 @@ export class AgentManager {
 
     if (process.env.DEVHUB_DEBUG)
       console.log('[DevHub] Agent started', agent.name, file, argv.join(' '))
+    const loaded = sessionFile ?? forkFile
+    logStartup(
+      `agent ${agent.name}: process started (pid ${proc.pid}, ` +
+        `${sessionFile ? 'resume' : forkFile ? 'fork' : 'new session'}` +
+        `${loaded ? `, transcript ${fileMB(loaded)}` : ''}, preparation ${since(spawnStart)})`
+    )
     const r = this.track(agent, proc, cwd)
 
     proc.onData((data) => {
+      if (!r.outputLogged) {
+        r.outputLogged = true
+        logStartup(`agent ${agent.name}: first output after ${Date.now() - r.startedAt} ms`)
+      }
       r.buffer = (r.buffer + data).slice(-MAX_BUFFER)
       if (agent.status === 'starting') this.setStatus(agent.id, 'idle')
       this.events.onData(agent.id, data)
@@ -1008,6 +1035,10 @@ export class AgentManager {
     this.running.set(agent.id, r)
 
     proc.onExit(({ exitCode }) => {
+      logStartup(
+        `agent ${agent.name}: process ended (exit code ${exitCode}, after ${Math.round((Date.now() - r.startedAt) / 1000)} s` +
+          `${r.stopping ? ', stopped by DevHub' : ''}${this.quitting ? ', app quitting' : ''})`
+      )
       this.running.delete(agent.id)
       clearTimeout(r.quietTimer)
       // Open editor tab: answer the request so that an orphaned curl process ends
@@ -1039,6 +1070,7 @@ export class AgentManager {
       env: claudeEnv({ FORCE_COLOR: '1' })
     })
     if (process.env.DEVHUB_DEBUG) console.log('[DevHub] Engine started', agent.name, command)
+    logStartup(`agent ${agent.name}: other engine started (pid ${proc.pid})`)
     const r = this.track(agent, proc, cwd)
     let taskSent = !task
     proc.onData((data) => {
@@ -1160,7 +1192,12 @@ export class AgentManager {
     }
     const r = this.running.get(agentId)
     if (!r) return
-    if (ev.hook_event_name === 'SessionStart') this.trackSession(r, ev.session_id)
+    if (ev.hook_event_name === 'SessionStart') {
+      logStartup(
+        `agent ${r.agent.name}: SessionStart (${ev.source ?? '?'}) after ${Date.now() - r.startedAt} ms`
+      )
+      this.trackSession(r, ev.session_id)
+    }
     // The session is loaded → typed input arrives (held-back messages/jobs follow below)
     if (ev.hook_event_name === 'SessionStart' && !r.ready) {
       r.ready = true
@@ -1640,11 +1677,18 @@ export class AgentManager {
     const reader = running?.transcript
     if (!running || !reader) return
     running.usageReadAt = Date.now()
+    const readStart = performance.now()
     reader
       .read()
       .then(({ snippets, edits, usage, lastText, firstPrompt, promptAt }) => {
         const r = this.running.get(agentId)
         if (!r || r.transcript !== reader) return
+        if (!r.transcriptLogged) {
+          r.transcriptLogged = true
+          logStartup(
+            `agent ${r.agent.name}: transcript read (${fileMB(reader.path)}, ${since(readStart)})`
+          )
+        }
         // After a restore: only the changes since the last instruction
         if (promptAt && promptAt > r.editsSince) this.clearEdits(r, promptAt)
         r.title ??= firstPrompt
@@ -2384,4 +2428,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Does a transcript already exist for the session? Only then is --resume possible. */
 function sessionExists(sessionId: string): boolean {
   return !!findSessionFile(sessionId)
+}
+
+/** File size for the startup log, e.g. "20.4 MB" */
+function fileMB(path: string): string {
+  try {
+    return `${(statSync(path).size / 1e6).toFixed(1)} MB`
+  } catch {
+    return 'size unknown'
+  }
 }

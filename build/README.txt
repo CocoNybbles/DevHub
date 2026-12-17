@@ -40,6 +40,8 @@ Good to know
 - Data/settings are stored in the "data" folder next to DevHub.exe
   (to reset, delete "data"; to uninstall, delete the whole folder)
 - Update: extract the new version over the old folder, "data" is kept
+- Slow or hanging start: please send "data\startup.log" (this start) and
+  "data\startup.prev.log" (the start before) along with your report
 
 Please test in particular
 -------------------------
@@ -92,6 +94,8 @@ Gut zu wissen
 - Daten/Einstellungen liegen im Ordner "data" neben DevHub.exe
   (zum Zurücksetzen "data" löschen, zum Deinstallieren den ganzen Ordner)
 - Update: neue Version über den alten Ordner entpacken, "data" bleibt erhalten
+- Langsamer oder hängender Start: bitte "data\startup.log" (dieser Start) und
+  "data\startup.prev.log" (der Start davor) mit der Meldung schicken
 
 Bitte besonders testen
 ----------------------

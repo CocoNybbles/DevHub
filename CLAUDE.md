@@ -203,6 +203,8 @@ Local Windows desktop app for managing projects and the AI coding agents (Claude
 | Unpacked package for testing (`dist/win-unpacked/DevHub.exe`) | `npm run build:unpack`            |
 | ZIP of the program folder to `dist/` (`DevHub-<ver>-win.zip`) | `npm run build:win`               |
 
+**Startup log** (`main/startupLog.ts`, always on): `<data>\startup.log` with one timestamped line per startup step (login check incl. both claude calls, window, `UI loaded`, restore, per agent: process started with resume/new/fork + transcript size, first output, `SessionStart`, first transcript read, process end), plus `WARNING` lines when the main event loop is blocked ≥ 1 s or the window is unresponsive, and the quit sequence. Each start rotates the previous file to `startup.prev.log` (only the instance holding the single-instance lock, so a second launch cannot destroy the log of a hanging one), 1 MB cap, written synchronously. Never log prompt contents. New startup step → `logStartup(...)`. For diagnosing slow/hanging starts on other machines (users send both files, see `build/README.txt`).
+
 **Debug environment variables**
 
 - `DEVHUB_DEBUG=1`: logs agent starts, hook events and MCP calls to the console
@@ -238,6 +240,7 @@ src/
     voiceCommands.ts       Global voice commands via `claude -p`
     voicePrompt.ts         Router prompt (pure, testable with real claude via an esbuild script)
     snippets.ts            Transcript incrementally: code blocks, edited files, usage (`UsageTracker`); without Electron
+    startupLog.ts          `<data>\startup.log`: startup steps with timestamps, main-process lag warnings
   preload/index.ts         window.api (contextBridge)
   renderer/src/
     App.tsx                Auth gate → Workspace; type `Selection`
@@ -300,6 +303,7 @@ type in `DevHubApi` (`shared/types.ts`). Always adjust all three together. Event
   - **By hand (fallback / minor, major):** `npm run release -- [notes.md] [x.y.z] [--dry-run]`. Notes file optional (goes above the PR list), `--dry-run` only prints version + notes. Checks branch `main`, clean, in sync with `origin/main`.
   - Version = highest tag `v*` on GitHub + patch (or x.y.z, must be newer). **The `package.json` version is not authoritative** (only set for the build and reset afterwards; no commit on `main`). The release API creates tag `vx.y.z` on exactly the built commit; ZIP upload fails → release + tag are deleted again. GitHub API calls retry network errors/5xx up to 3 times (`retrying`; the runner occasionally drops connections with `ECONNABORTED`); creating the release looks up an already created one before retrying, the upload removes a half-uploaded asset first. Build with `--publish never` (otherwise electron-builder publishes on its own in CI). Login: workflow `GITHUB_TOKEN` (or secret `RELEASE_TOKEN`), by hand the Git Credential Manager.
   - v1.0.0 = tag on 0aecc72 (by hand), v1.0.1–1.0.2 by the old script (with a version commit). Download info for users: `README.md`.
+- [x] **Startup log** (branch `feature/startup-log`) – tested in a second instance with 3 resumed agents (23/7/11 MB transcripts): all steps logged, quit sequence logged, a second launch logs "second launch attempt" without rotating, the next start keeps the old file as `startup.prev.log`, blocking main for 2 s via `--inspect` logs the warning. Measured 2026-12-17: startup is not slowed by transcript size (53 MB resume ≈ 1.2 s, reading costs ~5 ms/MB) nor by the history (not read at startup); on a user's machine `claude --version` took ~900 ms (vs 40 ms) – agent start time there is dominated by claude itself
 - Local test ZIP: `npm run build:win` → `dist/DevHub-<ver>-win.zip` (contains `README.txt`)
 
 ## Conventions

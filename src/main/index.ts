@@ -39,6 +39,7 @@ import type {
   WhisperModelId
 } from '../shared/types'
 import { checkClaudeAuth, startClaudeLogin } from './claudeAuth'
+import { initStartupLog, logStartup, since, startLagMonitor } from './startupLog'
 import { AgentManager } from './agents'
 import { applyOrder, getState, updateState } from './store'
 import { RunManager } from './runs'
@@ -82,7 +83,11 @@ applyLanguageSetting(getState().settings.language)
 if (!app.requestSingleInstanceLock()) {
   app.exit(0)
 } else {
+  // Only the instance holding the lock starts a new log (a second launch must not rotate away
+  // the log of a hanging first one)
+  initStartupLog()
   app.on('second-instance', () => {
+    logStartup('second launch attempt → bringing the existing window to the front')
     if (!mainWindow || mainWindow.isDestroyed()) return
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.show()
@@ -379,7 +384,15 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  logStartup('window created')
+  mainWindow.on('ready-to-show', () => {
+    logStartup('window ready to show')
+    mainWindow?.show()
+  })
+  mainWindow.webContents.once('did-finish-load', () => logStartup('UI loaded'))
+  mainWindow.on('unresponsive', () => logStartup('WARNING window not responding (renderer busy)'))
+  mainWindow.on('responsive', () => logStartup('window responding again'))
+  mainWindow.on('close', () => logStartup('window close requested'))
   // Flashing in the taskbar (waiting agent) ends as soon as the window is in front again
   mainWindow.on('focus', () => mainWindow?.flashFrame(false))
 
@@ -409,6 +422,7 @@ function createWindow(): void {
 
   mainWindow.webContents.on('render-process-gone', (_, details) => {
     console.error('[DevHub] Renderer gone:', details.reason, details.exitCode)
+    logStartup(`ERROR renderer gone: ${details.reason} (exit code ${details.exitCode})`)
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -469,7 +483,13 @@ function project(id: string): Project {
 
 function registerIpc(): void {
   // --- Claude ---
-  ipcMain.handle('claude:checkAuth', () => checkClaudeAuth())
+  ipcMain.handle('claude:checkAuth', async () => {
+    const start = performance.now()
+    logStartup('login check started')
+    const result = await checkClaudeAuth()
+    logStartup(`login check done: ${result.kind} (${since(start)})`)
+    return result
+  })
   ipcMain.handle('claude:startLogin', () => startClaudeLogin())
 
   // --- Tools ---
@@ -1125,6 +1145,8 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(async () => {
+  logStartup('app ready')
+  startLagMonitor()
   electronApp.setAppUserModelId('com.devhub.app')
 
   // F12 opens DevTools in dev mode, Ctrl+R is disabled in the production build
@@ -1136,7 +1158,9 @@ app.whenReady().then(async () => {
   )
   session.defaultSession.setPermissionCheckHandler((_, permission) => permission === 'media')
 
+  const bridgeStart = performance.now()
   await agents.init()
+  logStartup(`agent bridge listening (${since(bridgeStart)})`)
   registerIpc()
   createWindow()
   remote.apply(getState().settings)
@@ -1150,10 +1174,16 @@ app.whenReady().then(async () => {
 
 // Stop the agents but keep them saved → restore on the next start
 app.on('before-quit', () => {
+  const start = performance.now()
+  logStartup('quitting: stopping agents and runs')
   agents.shutdown()
   runs.stopAll()
   remote.stop()
   for (const win of previews.values()) if (!win.isDestroyed()) win.destroy()
+  logStartup(`quitting: stopped (${since(start)})`)
 })
-app.on('will-quit', () => globalShortcut.unregisterAll())
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll()
+  logStartup('quit')
+})
 app.on('window-all-closed', () => app.quit())
